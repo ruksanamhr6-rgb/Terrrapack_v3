@@ -48,6 +48,15 @@ jobs:
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Show Kotlin files around reported errors
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "===== MapScreen.kt ====="
+          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapScreen.kt" | sed -n '1,125p'
+          echo "===== MapUi.kt ====="
+          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapUi.kt" | sed -n '65,115p'
+
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: gradle assembleDebug --stacktrace
