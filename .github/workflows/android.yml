@@ -48,6 +48,58 @@ jobs:
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
+      - name: Apply Kotlin compile fixes
+        shell: bash
+        run: |
+          set -euo pipefail
+          MAP_SCREEN="$PROJECT_DIR/app/src/main/java/app/terratrack/MapScreen.kt"
+          MAP_UI="$PROJECT_DIR/app/src/main/java/app/terratrack/MapUi.kt"
+          grep -q '^import androidx.compose.animation.core.animateFloat
+      - name: Show Kotlin files around reported errors
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "===== MapScreen.kt ====="
+          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapScreen.kt" | sed -n '1,125p'
+          echo "===== MapUi.kt ====="
+          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapUi.kt" | sed -n '65,115p'
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: gradle assembleDebug --stacktrace
+
+      - name: Locate APK
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "${{ env.PROJECT_DIR }}" -type f -path "*/build/outputs/apk/*/*.apk" -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::Gradle finished but no APK was found."
+            exit 1
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TerraTrack-v3-APK
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+
+      - name: Upload build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TerraTrack-v3-build-reports
+          path: |
+            **/build/reports/
+            **/build/outputs/logs/
+          if-no-files-found: ignore
+ "$MAP_SCREEN" || sed -i '/^import androidx.compose.animation.core.RepeatMode$/a import androidx.compose.animation.core.animateFloat' "$MAP_SCREEN"
+          sed -i 's/destinationPoint(acc.toDouble().coerceAtLeast(1.0), 0f)/destinationPoint(acc.toDouble().coerceAtLeast(1.0), 0.0)/' "$MAP_UI"
+          echo "Applied missing animateFloat import and corrected destinationPoint bearing type."
+
       - name: Show Kotlin files around reported errors
         shell: bash
         run: |
