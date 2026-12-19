@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           mkdir -p source
           unzip -q "TerraTrack-v3 (1).zip" -d source
-          SETTINGS="$(find "$PWD/source" -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
+          SETTINGS="$(find "$PWD/source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           if [ -z "$SETTINGS" ]; then
             echo "::error::No Gradle settings.gradle(.kts) found in the project ZIP."
             exit 1
@@ -68,7 +68,7 @@ jobs:
           if imp not in s:
               if anchor not in s:
                   raise SystemExit("Could not locate RepeatMode import in MapScreen.kt")
-              s = s.replace(anchor, anchor + "\\n" + imp, 1)
+              s = s.replace(anchor, anchor + "\n" + imp, 1)
           screen.write_text(s)
 
           u = ui.read_text()
