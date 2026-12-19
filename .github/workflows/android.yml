@@ -107,7 +107,7 @@ jobs:
                   raise SystemExit(f"Expected exactly one {filename}, found {len(matches)}")
               target = matches[0]
               source = target.read_text()
-          declaration = "fun " + old + "("
+              declaration = "fun " + old + "("
               if source.count(declaration) != 1:
                   raise SystemExit(f"Expected exactly one fun {old}( declaration in {target}")
               print(f"Before {owner}.{old}:")
