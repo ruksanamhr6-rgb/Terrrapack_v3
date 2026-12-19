@@ -12,19 +12,20 @@ permissions:
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Set up Java 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle (project ZIP has no wrapper)
-        uses: gradle/actions/setup-gradle@v6
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
 
@@ -34,11 +35,9 @@ jobs:
           set -euo pipefail
           mkdir -p source
           unzip -q "TerraTrack-v3 (1).zip" -d source
-          echo "Project build files:"
-          find source -maxdepth 5 \( -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -print
-          SETTINGS="$(find "$PWD/source" -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          SETTINGS="$(find "$PWD/source" -type f \\( -name settings.gradle -o -name settings.gradle.kts \\) -print -quit)"
           if [ -z "$SETTINGS" ]; then
-            echo "::error::No Gradle settings.gradle(.kts) found in the ZIP."
+            echo "::error::No Gradle settings.gradle(.kts) found in the project ZIP."
             exit 1
           fi
           PROJECT_DIR="$(dirname "$SETTINGS")"
@@ -47,85 +46,67 @@ jobs:
             exit 1
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found Android project at: $PROJECT_DIR"
 
-      - name: Apply Kotlin compile fixes
+      - name: Apply confirmed Kotlin fixes
         shell: bash
         run: |
           set -euo pipefail
           MAP_SCREEN="$PROJECT_DIR/app/src/main/java/app/terratrack/MapScreen.kt"
           MAP_UI="$PROJECT_DIR/app/src/main/java/app/terratrack/MapUi.kt"
-          grep -q '^import androidx.compose.animation.core.animateFloat
-      - name: Show Kotlin files around reported errors
+          test -f "$MAP_SCREEN"
+          test -f "$MAP_UI"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          screen = Path(__import__("os").environ["PROJECT_DIR"]) / "app/src/main/java/app/terratrack/MapScreen.kt"
+          ui = Path(__import__("os").environ["PROJECT_DIR"]) / "app/src/main/java/app/terratrack/MapUi.kt"
+
+          s = screen.read_text()
+          imp = "import androidx.compose.animation.core.animateFloat"
+          anchor = "import androidx.compose.animation.core.RepeatMode"
+          if imp not in s:
+              if anchor not in s:
+                  raise SystemExit("Could not locate RepeatMode import in MapScreen.kt")
+              s = s.replace(anchor, anchor + "\\n" + imp, 1)
+          screen.write_text(s)
+
+          u = ui.read_text()
+          old = "destinationPoint(acc.toDouble().coerceAtLeast(1.0), 0f)"
+          new = "destinationPoint(acc.toDouble().coerceAtLeast(1.0), 0.0)"
+          if old in u:
+              u = u.replace(old, new, 1)
+          elif new not in u:
+              raise SystemExit("Could not locate destinationPoint call in MapUi.kt")
+          ui.write_text(u)
+          print("Confirmed Kotlin fixes applied.")
+          PY
+
+      - name: Show patched Kotlin lines
         shell: bash
         run: |
           set -euo pipefail
-          echo "===== MapScreen.kt ====="
-          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapScreen.kt" | sed -n '1,125p'
-          echo "===== MapUi.kt ====="
-          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapUi.kt" | sed -n '65,115p'
+          grep -n "animateFloat" "$PROJECT_DIR/app/src/main/java/app/terratrack/MapScreen.kt"
+          grep -n "destinationPoint(acc" "$PROJECT_DIR/app/src/main/java/app/terratrack/MapUi.kt"
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: gradle assembleDebug --stacktrace
 
-      - name: Locate APK
+      - name: Find APK
         id: apk
         shell: bash
         run: |
           set -euo pipefail
-          APK="$(find "${{ env.PROJECT_DIR }}" -type f -path "*/build/outputs/apk/*/*.apk" -print -quit)"
+          APK="$(find "$PROJECT_DIR" -type f -path "*/build/outputs/apk/*/*.apk" -print -quit)"
           if [ -z "$APK" ]; then
-            echo "::error::Gradle finished but no APK was found."
+            echo "::error::Build completed but no APK was found."
             exit 1
           fi
           echo "path=$APK" >> "$GITHUB_OUTPUT"
+          echo "APK located at $APK"
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TerraTrack-v3-APK
-          path: ${{ steps.apk.outputs.path }}
-          if-no-files-found: error
-
-      - name: Upload build reports on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: TerraTrack-v3-build-reports
-          path: |
-            **/build/reports/
-            **/build/outputs/logs/
-          if-no-files-found: ignore
- "$MAP_SCREEN" || sed -i '/^import androidx.compose.animation.core.RepeatMode$/a import androidx.compose.animation.core.animateFloat' "$MAP_SCREEN"
-          sed -i 's/destinationPoint(acc.toDouble().coerceAtLeast(1.0), 0f)/destinationPoint(acc.toDouble().coerceAtLeast(1.0), 0.0)/' "$MAP_UI"
-          echo "Applied missing animateFloat import and corrected destinationPoint bearing type."
-
-      - name: Show Kotlin files around reported errors
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "===== MapScreen.kt ====="
-          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapScreen.kt" | sed -n '1,125p'
-          echo "===== MapUi.kt ====="
-          nl -ba "${{ env.PROJECT_DIR }}/app/src/main/java/app/terratrack/MapUi.kt" | sed -n '65,115p'
-
-      - name: Build debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle assembleDebug --stacktrace
-
-      - name: Locate APK
-        id: apk
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="$(find "${{ env.PROJECT_DIR }}" -type f -path "*/build/outputs/apk/*/*.apk" -print -quit)"
-          if [ -z "$APK" ]; then
-            echo "::error::Gradle finished but no APK was found."
-            exit 1
-          fi
-          echo "path=$APK" >> "$GITHUB_OUTPUT"
-
-      - name: Upload APK artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: TerraTrack-v3-APK
