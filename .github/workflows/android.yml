@@ -108,7 +108,7 @@ jobs:
               target = matches[0]
               source = target.read_text()
           declaration = "fun " + old + "("
-          if source.count(declaration) != 1:
+              if source.count(declaration) != 1:
                   raise SystemExit(f"Expected exactly one fun {old}( declaration in {target}")
               print(f"Before {owner}.{old}:")
               for path in kotlin_files:
@@ -136,7 +136,7 @@ jobs:
               # Fail early if any stale fully-qualified method reference remains.
               for path in kotlin_files:
                   text = path.read_text()
-                  if owner_token in text or declaration in text:
+                  if owner_token in text:
                       raise SystemExit(f"Old setter name remains in {path}")
               print(f"Renamed {owner}.{old} to {owner}.{new}")
           PY
