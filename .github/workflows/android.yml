@@ -139,6 +139,25 @@ jobs:
                   if owner_token in text:
                       raise SystemExit(f"Old setter name remains in {path}")
               print(f"Renamed {owner}.{old} to {owner}.{new}")
+
+          # Update instance-style call sites reported by the Kotlin compiler.
+          callsite_updates = {
+              "Ai.kt": {"setRate": "updateRate"},
+              "Journeys.kt": {"setAuto": "updateAuto"},
+              "MapScreen.kt": {"setStyle": "updateMapStyle", "setMode": "updateMode"},
+          }
+          for filename, replacements in callsite_updates.items():
+              matches = [p for p in kotlin_files if p.name == filename]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one call-site file {filename}, found {len(matches)}")
+              path = matches[0]
+              text = path.read_text()
+              for old, new in replacements.items():
+                  text = text.replace(old + "(", new + "(")
+                  if old + "(" in text:
+                      raise SystemExit(f"Stale {old}( reference remains in {path}")
+              path.write_text(text)
+              print(f"Updated call sites in {filename}")
           PY
 
       - name: Show patched Kotlin lines
