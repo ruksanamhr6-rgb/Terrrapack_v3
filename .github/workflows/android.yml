@@ -82,6 +82,66 @@ jobs:
           print("Confirmed Kotlin fixes applied.")
           PY
 
+
+
+      - name: Resolve Kotlin JVM setter name clashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          root = Path(os.environ["PROJECT_DIR"])
+          kotlin_files = list(root.rglob("*.kt"))
+          fixes = [
+              ("MapUi.kt", "MapUi", "setStyle", "updateMapStyle"),
+              ("Nav.kt", "Nav", "setMode", "updateMode"),
+              ("Trail.kt", "Trail", "setAuto", "updateAuto"),
+              ("Voice.kt", "Voice", "setRate", "updateRate"),
+          ]
+
+          for filename, owner, old, new in fixes:
+              matches = [p for p in kotlin_files if p.name == filename]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one {filename}, found {len(matches)}")
+              target = matches[0]
+              source = target.read_text()
+              declaration = re.compile(r"\\bfun\\s+" + re.escape(old) + r"\\s*\\(")
+              if len(declaration.findall(source)) != 1:
+                  raise SystemExit(f"Expected exactly one fun {old}( declaration in {target}")
+              print(f"Before {owner}.{old}:")
+              for path in kotlin_files:
+                  for number, line in enumerate(path.read_text().splitlines(), 1):
+                      if old in line and (owner in line or path == target or f"import app.terratrack.{owner}.{old}" in line):
+                          print(f"  {path.relative_to(root)}:{number}: {line.strip()}")
+
+              # Rename the explicit method and any internal calls in its owning file.
+              source = source.replace(old + "(", new + "(")
+              target.write_text(source)
+
+              # Update fully-qualified calls and explicit member imports elsewhere.
+              owner_token = owner + "." + old
+              for path in kotlin_files:
+                  if path == target:
+                      continue
+                  text = path.read_text()
+                  text = text.replace(owner_token, owner + "." + new)
+                  import_line = f"import app.terratrack.{owner}.{old}"
+                  if import_line in text:
+                      text = text.replace(import_line, f"import app.terratrack.{owner}.{new}")
+                      text = re.sub(r"(?<![.\\w])" + re.escape(old) + r"(?=\\s*\\()", new, text)
+                  path.write_text(text)
+
+              # Fail early if any stale fully-qualified method reference remains.
+              for path in kotlin_files:
+                  text = path.read_text()
+                  if owner_token in text or declaration.search(text):
+                      raise SystemExit(f"Old setter name remains in {path}")
+              print(f"Renamed {owner}.{old} to {owner}.{new}")
+          PY
+
       - name: Show patched Kotlin lines
         shell: bash
         run: |
