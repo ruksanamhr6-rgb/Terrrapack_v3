@@ -1,0 +1,64 @@
+name: Build TerraTrack v3 APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "TerraTrack-v3 (1).zip"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Extract Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p source
+          unzip -q "TerraTrack-v3 (1).zip" -d source
+          echo "Extracted files:"
+          find source -maxdepth 4 \( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts -o -name build.gradle -o -name build.gradle.kts \) -print
+          WRAPPER="$(find "$PWD/source" -type f -name gradlew -print -quit)"
+          if [ -z "$WRAPPER" ]; then
+            echo "::error::No Gradle wrapper (gradlew) found in the uploaded ZIP."
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$WRAPPER")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          chmod +x "$WRAPPER"
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Locate APK
+        id: apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find "${{ env.PROJECT_DIR }}" -type f -path "*/build/outputs/apk/*/*.apk" -print -quit)"
+          if [ -z "$APK" ]; then
+            echo "::error::Gradle finished but no APK was found."
+            exit 1
+          fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TerraTrack-v3-APK
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
