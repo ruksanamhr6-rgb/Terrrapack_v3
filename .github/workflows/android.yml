@@ -90,7 +90,6 @@ jobs:
           set -euo pipefail
           python3 - <<'PY'
           import os
-          import re
           from pathlib import Path
 
           root = Path(os.environ["PROJECT_DIR"])
@@ -108,8 +107,8 @@ jobs:
                   raise SystemExit(f"Expected exactly one {filename}, found {len(matches)}")
               target = matches[0]
               source = target.read_text()
-              declaration = re.compile(r"\\bfun\\s+" + re.escape(old) + r"\\s*\\(")
-              if len(declaration.findall(source)) != 1:
+          declaration = "fun " + old + "("
+          if source.count(declaration) != 1:
                   raise SystemExit(f"Expected exactly one fun {old}( declaration in {target}")
               print(f"Before {owner}.{old}:")
               for path in kotlin_files:
@@ -131,13 +130,13 @@ jobs:
                   import_line = f"import app.terratrack.{owner}.{old}"
                   if import_line in text:
                       text = text.replace(import_line, f"import app.terratrack.{owner}.{new}")
-                      text = re.sub(r"(?<![.\\w])" + re.escape(old) + r"(?=\\s*\\()", new, text)
+                      text = text.replace(old + "(", new + "(")
                   path.write_text(text)
 
               # Fail early if any stale fully-qualified method reference remains.
               for path in kotlin_files:
                   text = path.read_text()
-                  if owner_token in text or declaration.search(text):
+                  if owner_token in text or declaration in text:
                       raise SystemExit(f"Old setter name remains in {path}")
               print(f"Renamed {owner}.{old} to {owner}.{new}")
           PY
